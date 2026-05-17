@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 4 '4D Scrolling Experience' tested end-to-end. Found and fixed ONE critical Three.js shader-compilation bug (color attribute redefined via vertexColors:true on a ShaderMaterial that also manually declared 'attribute vec3 color;'). After fix, console errors=0 and particle field renders correctly. Backend pytest: 10/10 pass. Desktop verification: scene-3d canvas mounts at full viewport 1920x1080 with valid WebGL context, all 9 SectionReveal wrappers present, Offer chaos-snap completes (all 12 deliverable-XX at computed opacity=1.00 after ~3s scroll), InstagramReels section renders 3 reel-card-{0,1,2} with reel-link-{0,1,2} pointing to https://www.instagram.com/naixol_int/ and instagram-section-cta wired to same URL, nav-link-reels present with href=#instagram-highlights, all v1-v3 features intact (hero-calendly-cta, hero-jotform-cta, hero-portrait-3d, navbar-calendly-cta, liquid-bg with 3 .liquid-blob, custom-cursor-dot, FAQ-0 accordion opens to data-state='open' aria-expanded='true' on a real click, lead form POSTs /api/leads successfully and renders lead-form-success, Calendly iframe lazy-loads in final-cta with shafiqhassan429/mhs URL + brand colors). Mobile 390x844: scene-3d canvas resized to 390x844, navbar-mobile-toggle opens mobile drawer with all 6 mobile-nav-* items including mobile-nav-reels and mobile-nav-apply, 0 console errors. Reduced-motion (page.emulate_media reduced_motion='reduce'): Scene3D effect early-returns (no shader/WebGL errors), all 9 reveal-* sections retain natural opacity=1.00 (GSAP gated correctly), all 12 deliverables at opacity=1.00, 0 console errors. Cleaned up 5 TEST_ leads + 2 TEST_ status_checks post-test.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_status_api.py",
+    "/app/backend/tests/test_leads_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "[FIXED by tester] Scene3D shader compile error: 'attribute vec3 color' redefinition. Root cause: Scene3D.jsx ShaderMaterial had both 'attribute vec3 color;' manually declared in the vertex shader AND 'vertexColors: true' on the material. Three.js's vertexColors flag injects '#define USE_COLOR 1' which adds its own 'attribute vec3 color;' to every program, causing a GLSL redefinition error and the entire particle field to fail to compile (WebGLProgram VALIDATE_STATUS=false → no particles rendered). Fix applied: removed 'vertexColors: true' from the ShaderMaterial constructor in /app/frontend/src/components/effects/Scene3D.jsx (the manual attribute declaration is the correct path for ShaderMaterial). Post-fix: 0 console errors across desktop, mobile, and reduced-motion runs; particles visible in canvas."
+  ],
+  "critical_code_review_comments": [
+    "Scene3D.jsx: vertexColors:true must NOT be combined with manual 'attribute vec3 color;' on a ShaderMaterial. Generally, for ShaderMaterial just declare attributes manually and skip the convenience flags (vertexColors, fog, lights) — they only mutate the auto-generated chunks of standard materials.",
+    "Scene3D.jsx: dispose() chain is clean (geometry/material/renderer). Good. Consider also calling renderer.forceContextLoss() before dispose() on unmount to release the WebGL context faster in SPA navigations.",
+    "Scene3D.jsx: the FRAME_MIN_MS RAF throttle on mobile is sound (30fps cap). The frame skip path still schedules a new RAF — correct.",
+    "SectionReveal.jsx: correctly gates on prefers-reduced-motion; on the reduced-motion path the wrapper div renders at natural opacity (gsap.set never runs), confirmed in test. Good.",
+    "Offer.jsx: chaos-snap GSAP animation runs per-card with stagger via delay=idx*0.04. ScrollTrigger toggleActions='play none none reverse' means cards scatter again if you scroll the section back above the trigger — intentional but worth flagging to product (some users may scroll up and see ghosting). Not a defect.",
+    "InstagramReels.jsx: 3D entrance uses negative transformOrigin Z (-300) — works but inline style.transform persists after GSAP completion; harmless because final state is identity. Fine.",
+    "Navbar testid is 'navbar-mobile-toggle' (not 'mobile-menu-toggle') — consistent with existing convention but worth documenting for next testing agent.",
+    "Backend untouched in iteration 4; /api/leads + /api/status remain at 10/10 pytest pass with email_status='skipped' (Resend placeholder) and proper _id exclusion."
+  ],
+  "updated_files": [
+    "/app/frontend/src/components/effects/Scene3D.jsx (removed vertexColors:true from ShaderMaterial constructor to fix shader redefinition error)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "N/A — no auth in app",
+  "seed_data_creation": "1 TEST_iter4_<ts> lead created via UI submission. Combined with pytest fixtures, 5 TEST_ leads + 2 TEST_ status_checks were seeded during this run. ALL CLEANED via motor delete_many — collections now contain 0 TEST_ docs.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Iteration 4 added Scene3D (Three.js particles) + SectionReveal (GSAP ScrollTrigger) + Offer chaos-snap + InstagramReels. Tester fixed ONE shader bug (vertexColors:true on ShaderMaterial caused 'color' attribute redefinition). Post-fix all flows pass. Navbar mobile toggle testid is 'navbar-mobile-toggle'. To verify FAQ accordion use real .click() not force=True (Radix Accordion needs pointer-events). For reduced-motion testing use page.emulate_media(reduced_motion='reduce') BEFORE goto. Public URL: https://expert-led-courses.preview.emergentagent.com. Backend tests: /app/backend/tests/{test_status_api.py,test_leads_api.py} - 10 tests all pass. Resend email intentionally MOCKED (RESEND_API_KEY=placeholder → email_status='skipped') - don't flag. Instagram Reels are 3 hardcoded placeholders pointing to https://www.instagram.com/naixol_int/ (MOCKED, no IG API).",
+  "rca of the issue": "BUG: Scene3D Three.js shader fails to compile -> VERTEX ERROR: 0:72: 'color' : redefinition. REPRODUCTION: load page, open devtools console - see 'THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false ... Vertex shader is not compiled'. ROOT CAUSE: in /app/frontend/src/components/effects/Scene3D.jsx the ShaderMaterial constructor sets vertexColors:true AND the vertex shader source manually declares 'attribute vec3 color;'. Three.js translates vertexColors:true into '#define USE_COLOR 1' which conditionally injects 'attribute vec3 color;' at the top of the generated program -> the manual declaration becomes a duplicate -> GLSL redefinition error -> program never links -> Points never draw. MITIGATION: remove vertexColors:true (kept the manual attribute since the shader reads it explicitly). VERIFIED: post-fix console errors=0, WebGL context valid, particles render visibly behind the hero. Alternative fixes (rejected, more invasive): (a) remove the manual 'attribute vec3 color;' line and rely on Three's auto-injection, or (b) rename the manual attribute to e.g. 'aColor'. The applied fix is the minimum-change path."
+}
